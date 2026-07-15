@@ -1,0 +1,13 @@
+{
+  "name": "yxts",
+  "version": "1.0.0",
+  "description": "英雄坛说 (Heroes Tale) — 文曲星 NC2000c 经典武侠 RPG 的 Node/浏览器重制版",
+  "main": "server.js",
+  "scripts": {
+    "build": "node tools/extract.js",
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "keywords": ["英雄坛说", "gmud", "wenquxing", "rpg", "canvas"],
+  "license": "MIT"
+}

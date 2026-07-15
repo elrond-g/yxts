@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>英雄坛说 · 浏览器重制版</title>
+<style>
+:root{--bg:#0d1108;--lcd:#a8b06a;--ink:#10200c;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#05060a;color:#cde;font-family:"PingFang SC","Microsoft YaHei","Songti SC",monospace;height:100%}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:12px}
+h1{font-size:18px;color:#9fb07a;letter-spacing:2px;margin-bottom:6px;text-shadow:0 0 8px #4a5a2a}
+.wrap{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+.device{background:#2a2d1e;border:6px solid #14160c;border-radius:14px;padding:18px;box-shadow:0 0 0 2px #000,0 14px 40px rgba(0,0,0,.7)}
+#screen{display:block;background:var(--lcd);border-radius:6px;box-shadow:inset 0 0 18px #000,image-rendering:pixelated}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.panel{max-width:280px;background:#0c1010;border:1px solid #334;border-radius:10px;padding:14px;font-size:13px;line-height:1.7}
+.panel h2{font-size:14px;color:#9fb07a;margin-bottom:8px;border-bottom:1px solid #334;padding-bottom:4px}
+.panel .k{display:inline-block;min-width:78px;color:#7e8a9a}
+.panel b{color:#d8e0b0}
+.panel .grp{margin-top:10px}
+.note{color:#7e8a8a;font-size:12px;margin-top:10px}
+button{background:#1a2a1a;color:#cde;border:1px solid #3a5a3a;border-radius:6px;padding:8px 14px;cursor:pointer;font-size:13px;margin-top:10px}
+button:hover{background:#2a4a2a}
+footer{margin-top:14px;font-size:11px;color:#568;text-align:center}
+@media(max-width:760px){.panel{max-width:none}}
+</style>
+</head>
+<body>
+</div>
+<h1>英 雄 坛 说</h1>
+<div class="wrap">
+  <div class="device">
+    <canvas id="screen"></canvas>
+  </div>
+  <div class="panel">
+    <h2>操作说明</h2>
+    <div><span class="k">方向键 / WASD</span>移动、菜单</div>
+    <div><span class="k">Enter / 空格</span>确认 / 面对 NPC 或物体</div>
+    <div><span class="k">Esc / X</span>取消 / 呼出主菜单</div>
+    <div><span class="k">字母数字</span>角色创建时输入姓名</div>
+    <div class="grp"><h2>游戏目标</h2>
+      <div>勤练武功，拜入门派，做任务积蓄实力。</div>
+      <div>经验达 <b>80000</b> 村长授予暗黑坛地图。</div>
+      <div>剿灭八据点 → 击败六大掌门夺三角石板 → 时空尽头三 BOSS 通关。</div>
+    </div>
+    <div class="grp"><h2>提示</h2>
+      <div class="note">先去西侧老婆婆处做义工任务攒经验潜能；杂货铺买吃喝；井水可解渴；家里可睡觉恢复。新人建议先学内功到能打坐。</div>
+    </div>
+    <button onclick="if(confirm('删除存档并重新创建角色?')){localStorage.removeItem('yxts_save');location.reload();}">清除存档 / 新角色</button>
+  </div>
+</div>
+<footer>文曲星 NC2000c 经典武侠 RPG · Node + 浏览器重制 · 数据取自原版开源资料</footer>
+
+<script src="js/data.js"></script>
+<script src="js/const.js"></script>
+<script src="js/state.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/input.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/goods.js"></script>
+<script src="js/menus.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/quests.js"></script>
+<script src="js/plot.js"></script>
+<script src="js/save.js"></script>
+<script src="js/main.js">
+<script>// 同步在 load 后立即(不等 RAF)读 canvas
+window.addEventListener('load', function(){
+  var c=document.getElementById('screen');
+  var Y=window.YXTS;
+  var log=[];
+  log.push("readyState:"+document.readyState);
+  log.push("Y:"+(!!Y)+" game:"+(Y.game&&Y.game.state)+" step:"+(Y._createStep));
+  if(c){
+    log.push("canvas CSS:"+getComputedStyle(c).width+"x"+getComputedStyle(c).height);
+    log.push("canvas attr:"+c.width+"x"+c.height);
+    var ctx=c.getContext('2d');
+    // 数非绿幕像素和 bbox
+    var img=ctx.getImageData(0,0,c.width,c.height).data;
+    var minX=c.width,minY=c.height,maxX=0,maxY=0,count=0,rowcnt=[];
+    for(var i=0;i<c.height;i++){var rc=0;
+      for(var j=0;j<c.width;j++){var o=(i*c.width+j)*4;
+        var r=img[o],g=img[o+1],b=img[o+2];
+        if(!(Math.abs(r-154)<25&&Math.abs(g-154)<27&&Math.abs(b-106)<30)){
+          if(j<minX)minX=j;if(j>maxX)maxX=j;if(i<minY)minY=i;if(i>maxY)maxY=i;count++;rc++;
+        }
+      }
+      if(rc>0)rowcnt.push(i+"="+rc);
+    }
+    log.push("非绿幕:"+count+"/"+(c.width*c.height)+" ("+(count/(c.width*c.height)*100).toFixed(2)+"%)");
+    log.push("bbox x["+minX+"-"+maxX+"] y["+minY+"-"+maxY+"]");
+    log.push("有像素行(前20):"+rowcnt.slice(0,20).join(","));
+  }
+  var d=document.createElement('div');
+  d.id='probeout';
+  d.style.cssText='position:fixed;top:0;left:0;background:#111;color:#0f0;font:11px monospace;padding:6px;z-index:9999;white-space:pre;max-width:100%';
+  d.textContent=log.join("\n");
+  document.body.appendChild(d);
+});
+</script>
+</script>
+
+</body>
+</html>
