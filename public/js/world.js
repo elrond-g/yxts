@@ -19,68 +19,15 @@ function grid(rows, w){
 
 // ---------- 平安镇中心 (20x14) ----------
 // 玩家出生地图。含：家、井、杂货铺、药铺、武馆、茶馆、当铺、村长家、西郊歪脖树、通向各方道路
+// ---------- 平安镇: 街景式(忠于原版 street_map + road1_map) ----------
+// 坐标系: 逻辑 160×80, x 0-15(格)*10=160; 地面 groundY=56(人物脚底);
 Y.MAPS.pingan_center = {
-  name:'平安镇',
-  w:20, h:14,
-  tiles:grid([
-"33333333333333333333",
-"30000000000000000003",
-"30004404000000000003",
-"30004444000000000003",
-"30004444000000440003",
-"30000000000000444003",
-"30000604000000444003",
-"30000004000000000003",
-"30000000000008000003",
-"30000404000000000003",
-"30000000000000000003",
-"30000000000000000003",
-"33333333333333333333",
-"33333333333333333333",
-  ],20),
-  // 门: {x,y,to,tx,ty}
-  doors:[
-    {x:10,y:0, to:'road_north', tx:8, ty:8, label:'北→出镇'},      // 北
-    {x:10,y:12,to:'road_south', tx:8, ty:1, label:'南→出镇'},      // 南
-    {x:0, y:6, to:'road_west',  tx:18,ty:6, label:'西→出镇'},      // 西
-    {x:19,y:6, to:'road_east',  tx:1, ty:6, label:'东→出镇'},      // 东
-    {x:3, y:5, to:'home_player',tx:3, ty:7, label:'家', cmd:'enter'}, // 家(自家小屋)
-    {x:5, y:2, to:'shop_misc',  tx:1, ty:4, label:'杂货铺'},
-    {x:13,y:4, to:'shop_drug',  tx:1, ty:4, label:'药铺'},
-    {x:7, y:9, to:'wuguan',     tx:1, ty:5, label:'武馆'},
-    {x:14,y:8, to:'shop_pawn',  tx:1, ty:4, label:'当铺'},
-    {x:8, y:9, to:'shop_tea',   tx:1, ty:4, label:'茶馆'},
-    {x:2, y:3, to:'cunzhang_home',tx:1,ty:4,label:'村长家'},
-  ],
-  // NPC: {id, x, y, label}
-  npcs:[
-    {id:Y.indexOfNPC('cunzhang'), x:2, y:4},     // 村长
-    {id:Y.indexOfNPC('oldlady'), x:6, y:7},     // 老婆婆(义工)
-    {id:Y.indexOfNPC('furen'),    x:5, y:11},    // 中年妇人(寻物)
-    {id:Y.indexOfNPC('bukuai'),   x:9, y:2},     // 捕快(除恶)
-    {id:Y.indexOfNPC('pingyizhi'), x:13,y:2},     // 平一指(杀人)
-    {id:Y.indexOfNPC('guanshi2'), x:15,y:11},    // 石料管事
-    {id:Y.indexOfNPC('zahuofan'), x:5, y:3, area:'shop_misc'},   // 杂货贩(店内)
-    {id:Y.indexOfNPC('seller'),  x:13,y:5, area:'shop_drug'},   // 药铺
-    {id:Y.indexOfNPC('teacher'),      x:7, y:10, area:'wuguan'},      // 顾炎武(武馆大儒)
-    {id:Y.indexOfNPC('seller'),   x:8, y:10, area:'shop_tea'},    // 茶馆小二
-    {id:Y.indexOfNPC('tailor1'), x:14,y:9, area:'shop_pawn'},    // 当铺老板
-  ],
-  special:[ // 特殊交互: 井喝水
-    {x:6,y:6,type:'well'},
+  type:'scene', screen:'street_map', name:'平安镇',
+  groundY:58, w:32, h:18,
+  exits:[
+    {x:0, y:0, dir:3, to:'road_west', tx:8, ty:4, label:'出镇'},
   ],
 };
-
-// 通用门派建筑帮助：一个房间，门回原地图
-function room(name, w, h, backMap, bx, by, opts){
-  opts = opts||{};
-  const t=[];
-  for(let y=0;y<h;y++){ const r=[]; for(let x=0;x<w;x++){ let c; if(y===0||y===h-1||x===0||x===w-1) c=4; else c=5;
-    if(opts.floor) c=opts.floor; r.push(c);} t.push(r); }
-  // 门在 (w/2, h-1)
-  t[h-1][Math.floor(w/2)]=7;
-  return {name, w, h, tiles:t, doors:[{x:Math.floor(w/2),y:h-1,to:backMap,tx:bx,ty:by}], npcs:[], special:[]};
-}
 
 Y.MAPS.home_player   = room('家', 8, 7, 'pingan_center', 3, 5, {});
 Y.MAPS.home_player.special=[{x:4,y:3,type:'bed'},{x:1,y:1,type:'mat'}];

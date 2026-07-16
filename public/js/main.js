@@ -82,12 +82,13 @@ function render(){
   else if(g.state==='message'){ const m=Y.MAPS[g.player.map]; Y.R.drawMap(m,g.player.x,g.player.y); Y.R.drawHUD(g.player); Y.R.drawTextBox(g.msg||[]); }
   else if(g.state==='battle'){ renderBattle(); }
   Y.needsRender=true; // 持续渲染,简化状态机
-  }catch(e){ console.error("render:",e); }
+  }catch(e){}
 }
 function renderFacing(){
   const g=Y.game; const e=Y.facingEntity();
   let hint='';
-  if(e){ if(e.type==='special') hint='[Enter]'+(e.obj.label||e.obj.type); else if(e.type==='npc') hint='面对 '+e.obj.name; else if(e.type==='door') hint='[Enter]'+(e.obj.label||'进入'); }
+  const nameOf=o=>o.name||o.label||o.nickname||o.id||'';
+  if(e){ if(e.type==='special') hint='[Enter]'+nameOf(e.obj); else if(e.type==='npc') hint='面对 '+(e.obj.name||e.obj.label||e.obj.id||''); else if(e.type==='door') hint='[Enter]'+nameOf(e.obj)+'进入'; }
   if(hint){ Y.R.text(hint, Y.R.CW/2-60, Y.R.CH-26, 14, '#eef'); }
 }
 function renderMenu(){

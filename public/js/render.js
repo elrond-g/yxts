@@ -3,6 +3,29 @@
 (function(){
 const Y = window.YXTS;
 Y.R = {};
+// 点阵图绘制(文曲星原版 sprites.js)
+Y.R.drawSprite = function(name, dx, dy, scale, color, bg){
+  scale=scale||1;
+  const sp=(window.YXTS_SPRITES||{})[name];
+  if(!sp){ // 找不到则画个占位
+    rect(dx,dy,16*scale,16*scale,(color||"#f0f").replace(/^#/, "#aa"));
+    return false;
+  }
+  const rb=Math.ceil(sp.w/8);
+  for(let r=0;r<sp.h;r++){
+    const row=sp.rows[r]||[];
+    for(let c=0;c<sp.w;c++){
+      const byte=row[Math.floor(c/8)]||0;
+      const bit=(byte>>(7-(c%8)))&1;
+      if(bit) rect(dx+c*scale, dy+r*scale, scale, scale, color||Y.LCD_FG);
+      else if(bg) rect(dx+c*scale, dy+r*scale, scale, scale, bg);
+    }
+  }
+  return true;
+};
+// 已知 sprite 名?选男/女精灵
+Y.R.spriteName = {};
+
 let ctx, cav, CW, CH;
 const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",sans-serif';
 
@@ -10,12 +33,12 @@ Y.R.init = function(canvas, scale){
   cav = canvas; CW = Y.SCREEN_W*5; CH = Y.SCREEN_H*5;
   cav.width = CW; cav.height = CH; cav.style.width = CW+'px'; cav.style.height = CH+'px';
   ctx = cav.getContext('2d'); ctx.imageSmoothingEnabled = false;
-  Y.R.CW = CW; Y.R.CH = CH; Y.R.S = 5;
+  Y.R.CW = CW; Y.R.CH = CH; Y.R.S = 5; Y.R._ctx = ctx; Y.R.FONT = "\"PingFang SC\",\"Microsoft YaHei\",\"Noto Sans CJK SC\",sans-serif";
 };
 Y.R.clear = function(){ ctx.fillStyle = Y.LCD_BG; ctx.fillRect(0,0,CW,CH); };
 
 function rect(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h)); }
-function gridBox(x,y,w,h,fill,edge){ rect(x,y,w,h,fill); ctx.strokeStyle=edge; ctx.lineWidth=2; ctx.strokeRect(x+1,y+1,w-2,h-2); }
+function gridBox(x,y,w,h,fill,edge){ rect(x,y,w,h+1,fill); }  // 去掉瓦片描边,纯填色
 function text(s,x,y,size,color,align){
   ctx.fillStyle=color||Y.LCD_FG; ctx.font=(size||15)+'px '+FONT;
   ctx.textBaseline='top'; ctx.textAlign=align||'left'; ctx.fillText(String(s),Math.floor(x),Math.floor(y));
@@ -43,6 +66,15 @@ const TILE_COL = {
 };
 
 Y.R.drawMap = function(map, cx, cy){
+  Y.R._ctx = ctx;
+  if(map.type==="scene" && map.screen && Y.layoutScene && Y.R.drawScene){
+    Y.R.clear();
+    const lay = Y.layoutScene(map.screen);
+    map._layout = lay;
+    if(!map._npcs && lay.npcs) map._npcs = lay.npcs;
+    Y.R.drawScene(lay, cx);
+    return;
+  }
   Y.R.clear();
   const TS = Math.max(28, Math.floor(CW/13));   // ~61px/瓦片,约13列3行铺满
   const PCOLS = Math.ceil(CW/TS), PROWS = Math.ceil(CH/TS);
@@ -62,8 +94,16 @@ Y.R.drawMap = function(map, cx, cy){
     const sx=(s.x-startX)*TS, sy=(s.y-startY)*TS;
     if(sx>=-TS&&sy>=-TS&&sx<CW&&sy<CH){ ctx.strokeStyle='#ffffff';ctx.lineWidth=3; ctx.strokeRect(sx+3,sy+3,TS-6,TS-6); rect(sx+TS/2-4,sy+TS/2-4,8,8,'#fff'); }
   });
-  // 玩家(居中, 放大显眼)
-  drawRole(halfX*TS+TS/2, halfY*TS+TS/2, Y.game?Y.game.player.dir:2, Y.game?Y.game.player.gender:0, TS);
+  // 画 NPC(用原版点阵形象)
+  (map._npcs||[]).forEach(n=>{
+    if(!n||!n.alive) return;
+    const nx=(n.x-startX)*TS, ny=(n.y-startY)*TS;
+    if(nx>=-TS&&ny>=TS-30&&nx<CW&&ny<CH){
+      drawNPCSprite(nx, ny, n, TS);
+    }
+  });
+  // 玩家(居中, 原版点阵)
+  drawRole(halfX*TS+TS/2-halfNPCw(TS), halfY*TS+TS/2-spriteH(16,TS), Y.game?Y.game.player.dir:2, Y.game?Y.game.player.gender:0, TS);
 };
 
 function drawDeco(x,y,t,T){
@@ -81,27 +121,41 @@ function drawDeco(x,y,t,T){
 }
 
 // 角色: 大头+身+腿+黑边框+方向箭头
-function drawRole(cx,cy,dir,gender,T){
-  const u=T/16;
-  const head=gender===Y.GENDER_F?'#d85aa0':'#5a8ad8';
+function drawRole(x,y,dir,gender,T){
+  // 文曲星原版主角精灵: 男用 img_man_*, 女用 img_man2_*(或自选形象)
+  const su=T/16;                       // 缩放: 16px源 → T
+  const set = (gender===Y.GENDER_F) ? "man2" : "man";
+  const dirMap={0:"behind",1:"right",2:"front",3:"left"};
+  const walk=( (Math.floor(Date.now()/300))%2===0 ) ? "walk":"";
+  let name = (dir===3) ? `img_${set}_left${walk}` : (dir===1) ? `img_${set}_right${walk}` : (dir===0) ? `img_${set}_behind` : `img_${set}_front`;
+  // 精灵宽14, 高16, 居中放置(减去半个宽差)
+  const sp=(window.YXTS_SPRITES||{})[name];
+  const sw=sp?sp.w:14, sh=sp?sp.h:16;
+  const px = x + (T - sw*su)/2;
+  const py = y + (T - sh*su);
   // 阴影
-  rect(cx-7*u,cy+8*u,14*u,2*u,'rgba(0,0,0,0.3)');
-  // 头(圆方块+黑边)
-  gridBox(cx-6*u,cy-7*u,12*u,11*u,head,'#1a1a2a');
-  // 眼
-  rect(cx-3*u,cy-3*u,2*u,2*u,'#1a1a2a'); rect(cx+1*u,cy-3*u,2*u,2*u,'#1a1a2a');
-  // 身(绿袍+黑边)
-  gridBox(cx-7*u,cy+4*u,14*u,8*u,'#3a7a3a','#1a3a1a');
-  // 腿
-  rect(cx-4*u,cy+12*u,3*u,3*u,'#3a3a2a'); rect(cx+1*u,cy+12*u,3*u,3*u,'#3a3a2a');
-  // 方向箭头(鲜明黄)
-  ctx.fillStyle='#ffea3a';
-  if(dir===0){ ctx.beginPath(); ctx.moveTo(cx,cy-10*u); ctx.lineTo(cx-3*u,cy-7*u); ctx.lineTo(cx+3*u,cy-7*u); ctx.fill(); }       // 上
-  if(dir===2){ ctx.beginPath(); ctx.moveTo(cx,cy+16*u); ctx.lineTo(cx-3*u,cy+13*u); ctx.lineTo(cx+3*u,cy+13*u); ctx.fill(); }      // 下
-  if(dir===1){ ctx.beginPath(); ctx.moveTo(cx+10*u,cy); ctx.lineTo(cx+7*u,cy-3*u); ctx.lineTo(cx+7*u,cy+3*u); ctx.fill(); }        // 右
-  if(dir===3){ ctx.beginPath(); ctx.moveTo(cx-10*u,cy); ctx.lineTo(cx-7*u,cy-3*u); ctx.lineTo(cx-7*u,cy+3*u); ctx.fill(); }        // 左
+  rect(px, py+sh*su-2, sw*su, 3, "rgba(0,0,0,0.35)");
+  Y.R.drawSprite(name, px, py, su, "#0a1a0a");
+  // 方向箭头(鲜亮, 便于辨识朝向)
+  ctx.fillStyle = gender===Y.GENDER_F ? "#ff8ace" : "#5aa0ff";
+  const cx=x+T/2; if(dir===0){tri(cx,y-4,cx-5,y+2,cx+5,y+2);} if(dir===2){tri(cx,y+T+4,cx-5,y+T-2,cx+5,y+T-2);}
 }
-
+function tri(x1,y1,x2,y2,x3,y3){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.closePath();ctx.fill();}
+function halfNPCw(T){const sp=(window.YXTS_SPRITES||{}).img_man_front;return ((T-(sp?sp.w:14)*(T/16))/2);}
+function spriteH(h16,T){return (T-16*(T/16))/2;}
+// 画NPC: 用映射到该NPC的原版形象点阵
+function drawNPCSprite(nx, ny, n, T){
+  const su=T/16;
+  const spName = "img_"+((window.YXTS_NPC_SPRITES||{})[n.label]||"boy1");
+  const sp=(window.YXTS_SPRITES||{})[spName]||(window.YXTS_SPRITES||{}).img_boy1;
+  if(!sp)return;
+  const sw=sp.w, sh=sp.h;
+  const px = nx + (T - sw*su)/2;
+  const py = ny + (T - sh*su);
+  // 暗色底色矩形让NPC在地图上更醒目
+  rect(px-1, py-1, sw*su+2, sh*su+2, "rgba(40,20,40,0.25)");
+  Y.R.drawSprite(spName, px, py, su, "#1a1a1a");
+}
 // HUD: 顶部黑底白字
 Y.R.drawHUD = function(p){
   ctx.fillStyle='rgba(8,16,8,0.92)'; ctx.fillRect(0,0,CW,52);

@@ -69,7 +69,7 @@ Y.newPlayer = function(opts){
     flags: {},               // 通用剧情标志
     shiban: 0,               // 三角石板数(主线)
     // 位置
-    map: 'pingan_center', x: 8, y: 6, dir: 2,
+    map: 'pingan_center', x: 30, y: 0, dir: 1,
     married: null, spouse: null,
     ageTicks: 0,
     // 时间
