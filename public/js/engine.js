@@ -76,31 +76,59 @@ Y.movePlayer = function(dir){
   if(door){ if(door.cmd==="enter"){ Y.enterDoor(door); return; } p.map=door.to; p.x=door.tx; p.y=door.ty; Y.needsRender=true; Y.tick(5); return; }
   p.x=nx; p.y=ny; Y.needsRender=true; Y.tick();
 };
-// 街景移动: 逻辑坐标, 左右走动, 碰墙止, 撞门换屏
+// 街景移动: 逻辑坐标, 左右走动, 街两端出镇/换街景屏, 建筑门在 facingEntity 处理
 function moveScene(m, dir){
   const p=Y.game.player, lay=m._layout||{};
   const step=4;
   if(dir===0||dir===2){ Y.needsRender=true; return; } // 上下只改朝向
   const d=(dir===1)?step:-step;
   const nx=p.x+d;
-  const faceX=nx+(dir===1?6:-6);
-  // 街景物件是背景层, 不挡路(玩家从房屋前面走过). 仅门(EXIT)换屏:
-  const ex=(lay.objs||[]).find(o=>o.kind==="exit" && faceX>o.x-2 && faceX<o.x+o.w+2);
-  if(ex){
-    const src=window.YXTS_MAPS_SRC||{}; const doors=src.__doors||{};
-    const dr=(doors[m.screen]||[])[0];
-    if(dr){ m.screen=dr.exit; m._layout=null; m._npcs=null; p.x=10; }
-    Y.needsRender=true; Y.tick(5); return;
+  const maxX=Math.max(lay.w||0, m.w||32);
+  // 撞到街景屏的 EXIT 物件 → 换到相邻街景屏(街道内部切换)
+  const exitIdx=(lay.objs||[]).findIndex(o=>o.kind==="exit");
+  if(exitIdx>=0){
+    const o=lay.objs[exitIdx];
+    if(nx>o.x-4 && nx<o.x+o.w+4){
+      const doors=(window.YXTS_MAPS_SRC.__doors||{})[m.screen]||[];
+      const dr=doors.find(x=>x.exit)||doors[0];
+      if(dr){ m.screen=dr.exit; m._layout=null; m._npcs=null; p.x=10; Y.needsRender=true; Y.tick(5); return; }
+    }
   }
-  // 出屏到野外
-  const maxX=(lay.w||m.w||32);
+  // 街两端 → 出镇到野外
   if(nx<=0){ const e=(m.exits||[]).find(x=>x.dir===3); if(e){ goExit(p,e); return; } p.x=0; }
   else if(nx>=maxX){ const e=(m.exits||[]).find(x=>x.dir===1); if(e){ goExit(p,e); return; } p.x=maxX; }
   else p.x=nx;
   Y.needsRender=true; Y.tick();
 }
-function goExit(p,e){ p.map=e.to; p.x=e.tx; p.y=e.ty; Y.needsRender=true; Y.tick(5); }
-// 检测玩家面前的实体(NPC/门/井)
+function goExit(p,e){
+  const tgt=Y.MAPS[e.to];
+  if(tgt && tgt.type==='scene'){
+    const lay=tgt._layout || (Y.layoutScene && Y.layoutScene(tgt.screen)) || {w:e.tx||140};
+    const sw=lay.w;
+    // 进门派街: 落街首入口处(15%),面朝街道深处; 回平安镇: 落平安街尾(最近出口)
+    if(e.to==='pingan_center'){ p.map=e.to; p.x=Math.floor(sw*0.4); p.y=0; p.dir=3; }
+    else if(e.dir===3){ p.map=e.to; p.x=Math.floor(sw*0.85); p.y=0; p.dir=3; }
+    else { p.map=e.to; p.x=Math.floor(sw*0.15); p.y=0; p.dir=1; }
+  } else {
+    p.map=e.to; p.x=e.tx; p.y=e.ty;
+  }
+  // 找反向门,把网格地图落点放到来源对应处(避免回起点)
+  if(tgt && tgt.type!=='scene' && (tgt.doors||tgt.exits)){
+    const rev=(tgt.doors||[]).find(d=>d.to===p._fromMap) || (tgt.exits||[]).find(d=>d.to===p._fromMap);
+    if(rev && rev.x!=null && rev.y!=null){
+      p.x = (rev.x<=1)?3 : (rev.x>=(tgt.w||18)-1)?(tgt.w||18)-3 : p.x;
+      p.y = (rev.y<=1)?3 : (rev.y>=(tgt.h||10)-1)?(tgt.h||10)-3 : p.y;
+    }
+  }
+  Y.needsRender=true; Y.tick(5);
+}
+// 原版街景建筑 → 房间地图映射(进屋)
+const SCENE_BUILDING_ROOM = {
+  "HOUSE1_ROOM":"home_player","HOUSE1A_ROOM":"home_player","HOUSE1B_ROOM":"home_player",
+  "HOUSE2_ROOM":"shop_misc","HOUSE2A_ROOM":"shop_misc",
+  "WUGUAN_ROOM":"wuguan","SHOP1_ROOM":"shop_misc","SHOP2_ROOM":"shop_pawn","SHOP3_ROOM":"shop_drug","SHOP4_ROOM":"shop_tea","SHOP5_ROOM":"shop_tea",
+};
+// 检测玩家面前的实体(NPC/门/井/建筑)
 Y.facingEntity = function(){
   const g=Y.game, p=g.player, m=Y.MAPS[p.map];
   if(m.type==="scene"){
@@ -110,8 +138,14 @@ Y.facingEntity = function(){
     if(npc) return {type:"npc", obj:npc};
     const well=(lay.objs||[]).find(o=>o.well && fx>o.x-2 && fx<o.x+o.w+2);
     if(well) return {type:"special", obj:{type:"well", label:"水井(喝水)"}};
+    // 建筑门(ROOMA/ROOMB) → 可进
+    const bldg=(lay.objs||[]).find(o=>o.raw && /ROOM.*CLASS/.test(o.raw.cls) && SCENE_BUILDING_ROOM[o.raw.id] && fx>o.x && fx<o.x+o.w);
+    if(bldg) return {type:"door", obj:{label:"进入"+(bldg.raw.id.replace("_ROOM","")), enterRoom:SCENE_BUILDING_ROOM[bldg.raw.id]}};
     const exit=(lay.objs||[]).find(o=>o.kind==="exit" && fx>o.x-2 && fx<o.x+o.w+2);
-    if(exit) return {type:"door", obj:{label:"进门(→下屏)", exit:true}};
+    if(exit) return {type:"door", obj:{label:"进城门", exit:true, isSceneExit:true}};
+    // 中段出口(第3邻居): 玩家走到路标x附近→进
+    const midExit=(m.midExits||[]).find(me=>Math.abs(me.x-p.x)<8);
+    if(midExit) return {type:"door", obj:{label:midExit.label+"→", toMap:midExit.to, midExit, exit:true}};
     return null;
   }
   const dx=[0,1,0,-1][p.dir], dy=[-1,0,1,0][p.dir];

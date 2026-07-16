@@ -9,6 +9,17 @@ Y.W = Y.W || {};
 
 Y.MAPS = {};
 
+// 房间地图: 瓦片房间, 底部门回街(进屋点对面)
+function room(name, w, h, backMap, bx, by, opts){
+  const t=[];
+  for(let y=0;y<h;y++){ const r=[]; for(let x=0;x<w;x++){ let c=(y===0||y===h-1||x===0||x===w-1)?4:5; r.push(c); } t.push(r); }
+  const dx=Math.floor(w/2);
+  t[h-1][dx]=7; // 门
+  return {name, w, h, tiles:t, type:'grid',
+    doors:[{x:dx, y:h-1, to:backMap, tx:bx, ty:by, label:'出门'}],
+    npcs:[], special:[], groundY:by};
+}
+
 // 工具：把字符串数组转成数字瓦片网格
 function grid(rows, w){
   return rows.map(r=>{
@@ -23,11 +34,39 @@ function grid(rows, w){
 // 坐标系: 逻辑 160×80, x 0-15(格)*10=160; 地面 groundY=56(人物脚底);
 Y.MAPS.pingan_center = {
   type:'scene', screen:'street_map', name:'平安镇',
-  groundY:58, w:32, h:18,
-  exits:[
-    {x:0, y:0, dir:3, to:'road_west', tx:8, ty:4, label:'出镇'},
-  ],
+  groundY:58, w:32, h:18, exits:[],
 };
+
+// ---------- 按原版拓扑(__topo)自动连通所有原版街景屏 ----------
+const SCENE_NAME = {
+  street_map:'平安镇', road1_map:'市场', road2_map:'官府',
+  bagua_map:'商家堡·八卦门', taiji_map:'武当山·太极门', xueshan_map:'大雪山·凌霄城',
+  honglian_map:'五指山·红莲教', flower_map:'百花谷·花间派', naja_map:'黑森林·兽王派',
+  path1_map:'北郊小径', path2_map:'西郊小径', path3_map:'西郊岔路', path4_map:'东郊小径',
+  path5_map:'南郊小径', path6_map:'西域小径', path7_map:'南郊花径', path9_map:'雪域小径',
+};
+const MAPKEY = {}; // 原版screen名 → Y.MAPS键
+for(const sn in SCENE_NAME){ MAPKEY[sn] = sn.replace('_map','')+'_scene'; }
+// 注册所有原版街景屏为 scene(空exits)
+for(const sn in SCENE_NAME){ if(sn==='street_map') continue; Y.MAPS[MAPKEY[sn]] = {type:'scene',screen:sn,name:SCENE_NAME[sn],groundY:58,exits:[]}; }
+// 为每个相邻屏幕分配出口: 遍历拓扑边,确保双向. 第3+邻居放入 midExits(街道中段门)
+const SRC0 = (window.YXTS_MAPS_SRC||{});
+const topo = SRC0.__topo || [];
+PIXPEREXIT: {
+  const keyOf = sn => (sn==='street_map')?'pingan_center':MAPKEY[sn];
+  const usedSlots = {}; for(const sn in SCENE_NAME) usedSlots[keyOf(sn)]=0;
+  // 街道宽(逻辑)用于中段落点
+  for(const e of topo){
+    const a=keyOf(e[0]), b=keyOf(e[1]);
+    const ma=Y.MAPS[a], mb=Y.MAPS[b];
+    if(!ma||!mb) continue;
+    // a→b: 前2个走左右端, 第3+走中段 midExits
+    if(usedSlots[a]<2){ const slot=usedSlots[a]++; ma.exits=ma.exits||[]; ma.exits.push({x:(slot===0?0:31),y:0,dir:(slot===0?3:1),to:b, tx:(slot===0?5:140), ty:4, label:(slot===0?'←':'')+SCENE_NAME[e[1]]+(slot===1?'→':'')}); }
+    else { ma.midExits=ma.midExits||[]; const mid=ma.midExits.length; ma.midExits.push({x:Math.floor((ma._layW||200)*(0.45+mid*0.08)),to:b,label:'[路标]'+SCENE_NAME[e[1]],tx:Math.floor((mb._layW||160)*0.5),ty:4}); usedSlots[a]++; }
+    if(usedSlots[b]<2){ const slot=usedSlots[b]++; mb.exits=mb.exits||[]; mb.exits.push({x:(slot===0?0:31),y:0,dir:(slot===0?3:1),to:a, tx:(slot===0?5:140), ty:4, label:(slot===0?'←':'')+SCENE_NAME[e[0]]+(slot===1?'→':'')}); }
+    else { mb.midExits=mb.midExits||[]; const mid=mb.midExits.length; mb.midExits.push({x:Math.floor((mb._layW||200)*(0.45+mid*0.08)),to:a,label:'[路标]'+SCENE_NAME[e[0]],tx:30,ty:4}); usedSlots[b]++; }
+  }
+}
 
 Y.MAPS.home_player   = room('家', 8, 7, 'pingan_center', 3, 5, {});
 Y.MAPS.home_player.special=[{x:4,y:3,type:'bed'},{x:1,y:1,type:'mat'}];
@@ -37,70 +76,5 @@ Y.MAPS.wuguan        = room('武馆', 11,8, 'pingan_center', 7, 9, {});
 Y.MAPS.shop_pawn     = room('当铺', 9, 6, 'pingan_center', 14,8, {});
 Y.MAPS.shop_tea      = room('茶馆', 9, 6, 'pingan_center', 8, 9, {});
 Y.MAPS.cunzhang_home = room('村长家',9, 7, 'pingan_center', 2, 3, {});
-
-// ---------- 野外道路 (连接各方门派) ----------
-function road(name, w, h, exits, mid){
-  const t=[]; for(let y=0;y<h;y++){ const r=[]; for(let x=0;x<w;x++){ let c; if(x===Math.floor(w/2)) c=1; else if(y===Math.floor(h/2)) c=1; else c=0; r.push(c);} t.push(r); }
-  return {name, w, h, tiles:t, doors:exits, npcs:[], special:mid||[]};
-}
-Y.MAPS.road_north = {name:'北郊山道', w:16,h:10, tiles:grid([
-"0001111100000000","0001111100000000","0001111100000000","0001111100000000",
-"0001111100000000","0001111100000000","0001111100000000","0001111100000000",
-"0001111100000000","0001111100000000"],16),
-  doors:[{x:8,y:0,to:'bagua_gate',tx:8,ty:8,label:'北→八卦门'},{x:8,y:9,to:'pingan_center',tx:10,ty:1,label:'南→平安镇'},
-         {x:0,y:5,to:'road_west',tx:15,ty:5,label:'西→西郊'},{x:15,y:5,to:'road_east',tx:0,ty:5,label:'东→东郊'}],
-  special:[{x:4,y:5,type:'cave',label:'青龙坛山洞'}]}; // 暗黑坛据点
-
-Y.MAPS.road_south = {name:'南郊花谷', w:16,h:10, tiles:grid([
-"0001111100000000","0001111100000000","0001111100000000","1511111100000000",
-"1511111111111115","1511111111111115","1511111100000000","0001111100000000",
-"0001111100000000","0001111100000000"],16),
-  doors:[{x:8,y:0,to:'pingan_center',tx:10,ty:12,label:'北→平安镇'},{x:8,y:9,to:'flower_gate',tx:8,ty:1,label:'南→花间派'},
-         {x:15,y:5,to:'road_east',tx:0,ty:5,label:'东→东郊'}],
-  special:[]};
-
-Y.MAPS.road_west = {name:'西郊', w:18,h:10, tiles:grid([
-"000000000000000000","301111100000000000","301111100000000000","301111100000000000",
-"301111111111100030","301111111111100030","301111100000000000","301111100000000000",
-"301111100000000000","000000000000000000"],18),
-  doors:[{x:17,y:4,to:'pingan_center',tx:1,ty:6,label:'东→平安镇'},{x:1,y:1,to:'taiji_gate',tx:8,ty:8,label:'西→武当山/太极门'},{x:0,y:4,to:'road_north',tx:15,ty:5,label:'北→北郊'}],
-  special:[{x:2,y:8,type:'suicide_tree',label:'歪脖树(自尽)'}]};
-
-Y.MAPS.road_east = {name:'东郊码头', w:18,h:10, tiles:grid([
-"000000000000000000","000000001111100030","000000001111100030","000000001111100030",
-"000000001111100030","000000001111100030","000000001111100030","000000001111100030",
-"000000001111100030","000000000000000000"],18),
-  doors:[{x:1,y:4,to:'pingan_center',tx:18,ty:6,label:'西→平安镇'},{x:9,y:1,to:'yinghe_dock',tx:8,ty:8,label:'东→冰火岛/尹贺谷'},{x:17,y:4,to:'road_north',tx:0,ty:5,label:'北→北郊'}],
-  special:[{x:14,y:5,type:'ferry',label:'渡船→冰火岛(兽王)'}]};
-
-// ---------- 门派据点 ----------
-function faction(map,npcIds,hall){
-  if(!hall.special) hall.special=[];
-  return hall;
-}
-Y.MAPS.bagua_gate = {name:'商家堡·八卦门', w:14,h:10, tiles:grid([
-"44444444444444","44444444444444","45000000000054","45000000000054",
-"45000000000054","45000000000054","45000000000054","45000000000054",
-"45000000000054","44444774444444"],14),
-  doors:[{x:6,y:9,to:'road_north',tx:8,ty:0,label:'南→平安镇'}],
-  npcs:[{id:Y.indexOfNPC('weiyang'),x:7,y:3,label:'王维扬'},{id:Y.indexOfNPC('jianming'),x:5,y:4}],
-  special:[]};
-
-Y.MAPS.flower_gate = roomroom('百花谷·花间派', 12,10,'road_south',8,8,{});
-Y.MAPS.flower_gate.npcs=[{id:Y.indexOfNPC('qingzhao'),x:6,y:3}];
-
-function roomroom(name,w,h,back,bx,by){ return room(name,w,h,back,bx,by,{}); }
-
-Y.MAPS.taiji_gate = roomroom('武当山·太极门',14,10,'road_west',1,4,{});
-Y.MAPS.taiji_gate.npcs=[{id:Y.indexOfNPC('qingxu'),x:7,y:3},{id:Y.indexOfNPC('gusong'),x:9,y:4}];
-
-Y.MAPS.yinghe_dock = roomroom('冰火岛·尹贺谷',14,10,'road_east',8,8,{});
-Y.MAPS.yinghe_dock.npcs=[{id:Y.indexOfNPC('zhongyang'),x:7,y:3}];
-
-// 茅山、红莲、雪山等稍后用同样模式。占位
-Y.MAPS.maoshan_gate = roomroom('茅山·华岳',12,10,'road_south',15,5,{});
-Y.MAPS.honglian_gate= roomroom('五指山·红莲教',12,10,'road_south',0,5,{});
-Y.MAPS.xueshan_gate = roomroom('大雪山·凌霄城',12,10,'road_north',0,5,{});
-Y.MAPS.shouwang_isle= roomroom('黑森林·兽王派',12,10,'road_east',9,1,{});
 
 })();

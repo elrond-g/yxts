@@ -158,19 +158,19 @@ function drawNPCSprite(nx, ny, n, T){
 }
 // HUD: 顶部黑底白字
 Y.R.drawHUD = function(p){
-  ctx.fillStyle='rgba(8,16,8,0.92)'; ctx.fillRect(0,0,CW,52);
-  ctx.strokeStyle='#7a9a7a'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,52); ctx.lineTo(CW,52); ctx.stroke();
+  ctx.fillStyle='#0e1a0e'; ctx.fillRect(0,0,CW,52);
+  ctx.strokeStyle='#9fbf7f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,52); ctx.lineTo(CW,52); ctx.stroke();
   text('['+Y.paiName(p.pai)+'] '+p.name+'  '+p.age+'岁', 6, 4, 16, '#eef');
-  text('气 '+p.hp+'/'+p.maxhp+'   内 '+Math.floor(p.force)+'   经验 '+p.exp+'   潜能 '+p.pot, 6, 23, 14, '#cde');
-  text('食'+Math.floor(p.food)+' 水'+Math.floor(p.water)+' 金'+p.money+' 德'+p.daode+'  ◈'+(Y.MAPS[p.map]&&Y.MAPS[p.map].name||''), 6, 40, 13, '#9fb');
+  text('气 '+p.hp+'/'+p.maxhp+'   内 '+Math.floor(p.force)+'   经验 '+p.exp+'   潜能 '+p.pot, 6, 23, 14, '#cde8a0');
+  text('食'+Math.floor(p.food)+' 水'+Math.floor(p.water)+' 金'+p.money+' 德'+p.daode+'  ◈'+(Y.MAPS[p.map]&&Y.MAPS[p.map].name||''), 6, 40, 13, '#9fcb8f');
 };
 
 Y.R.drawTextBox = function(lines, opts){
   opts=opts||{}; const fs=Math.max(16,Math.floor(CH/22)), lh=fs+5, pad=8;
   const boxH=lines.length*lh+pad*2, y0=CH-boxH-6;
-  ctx.fillStyle='rgba(8,16,8,0.95)'; ctx.fillRect(0,y0,CW,boxH);
+  ctx.fillStyle='#0e1a0e'; ctx.fillRect(0,y0,CW,boxH);
   ctx.strokeStyle='#9fbf7f'; ctx.lineWidth=2; ctx.strokeRect(2,y0+2,CW-4,boxH-4);
-  lines.forEach((ln,i)=>{ if(ln!==undefined) text(ln,pad,y0+pad+i*lh,fs); });
+  lines.forEach((ln,i)=>{ if(ln!==undefined) text(ln,pad,y0+pad+i*lh,fs,'#cde8a0'); });
   if(opts.cursor!==undefined) text('▶',2,y0+pad+opts.cursor*lh,fs,'#ffea3a');
 };
 

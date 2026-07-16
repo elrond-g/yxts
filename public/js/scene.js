@@ -86,7 +86,10 @@ Y.R.drawScene = function(sceneLayout, px){
     } else if(it.t==='p'){
       const pl=it.d; const set=(pl.gender===Y.GENDER_F)?'man2':'man';
       const dir=pl.dir;
-      const sprName=(dir===1||dir===3)?('img_'+set+'_right'):'img_'+set+'_front';
+      const sprName = dir===3 ? ('img_'+set+'_left')
+                   : dir===1 ? ('img_'+set+'_right')
+                   : dir===0 ? ('img_'+set+'_behind')
+                   : ('img_'+set+'_front');
       const sp=SP()[sprName]||SP().img_man_front; const sc=S;
       const dx=ox+(pl.x-sp.w/2)*S, dy=groundY*S-sp.h*sc;
       ctx.fillStyle='rgba(40,20,40,0.2)';ctx.fillRect(dx-2,dy,sp.w*sc+4,sp.h*sc);

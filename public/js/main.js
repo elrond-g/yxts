@@ -5,7 +5,56 @@ const Y = window.YXTS;
 
 Y.enterDoor = function(door){
   const p=Y.game.player;
-  p.map=door.to; p.x=door.tx; p.y=door.ty;
+  // 街景建筑门 → 进入房间地图
+  if(door.enterRoom){
+    const room = Y.MAPS[door.enterRoom];
+    if(room){ p.map = door.enterRoom; p.x = room.w?Math.floor(room.w/2):3; p.y = room.h?room.h-2:5; p.dir=0; Y.game.state='map'; Y.needsRender=true; Y.tick(3); return; }
+  }
+  // 街景屏之间的门(EXIT, 换到下一街景屏)
+  if(door.isSceneExit){
+    const m=Y.MAPS[p.map];
+    const doors=(window.YXTS_MAPS_SRC.__doors||{})[m.screen]||[];
+    const dr=doors.find(x=>x.exit)||doors[0];
+    if(dr){ m.screen=dr.exit; m._layout=null; m._npcs=null; p.x=10; Y.game.state='map'; Y.needsRender=true; Y.tick(5); return; }
+  }
+  // 中段出口(midExit): 街道中段的路标,换到第3邻居屏
+  if(door.midExit){
+    const tgt=Y.MAPS[door.toMap]; if(tgt && tgt.type==='scene'){
+      const lay=tgt._layout||(Y.layoutScene&&Y.layoutScene(tgt.screen))||{w:140};
+      p.map=door.toMap; p.x=Math.floor(lay.w*0.5); p.y=0; p.dir=1; Y.game.state='map'; Y.needsRender=true; Y.tick(5); return;
+    }
+  }
+  // 普通/网格地图门: 切到目标图, 并优先落到"指回来源图"的反向门旁边(避免每次回起点)
+  const ex = door.exit || door;
+  const fromMap = p.map;
+  const toMap = ex.to||ex.enterRoom||p.map;
+  let nx = ex.tx!=null?ex.tx:p.x, ny = ex.ty!=null?ex.ty:p.y;
+  const tgt = Y.MAPS[toMap];
+  // 目标是街景(scene): 用街道逻辑坐标, 走到来源对应的一端
+  if(tgt && tgt.type==='scene'){
+    const tgtLay = tgt._layout || (Y.layoutScene && Y.layoutScene(tgt.screen));
+    const sw = tgtLay ? tgtLay.w : 140;
+    // 来源是房间→回到街中部; 来源是pingan(镇中心)→门派街左端(回镇); 来源是门派街→回镇上接近原出口处
+    if(fromMap==='pingan_center'){
+      // 从平安镇进门派街, 落街道中部
+      nx = Math.floor(sw*0.4); ny=0; p.dir=1;
+    } else {
+      // 从门派街回平安镇, 落平安镇街尾(原出门处对面)
+      nx = (toMap==='pingan_center')? (tgtLay?Math.min(20, Math.floor(sw*0.05)):30) : Math.floor(sw*0.5); ny=0; p.dir=3;
+    }
+  } else if(tgt && (tgt.doors||tgt.exits)){
+    // 找目标图里指向 fromMap 的门
+    const rev = (tgt.doors||[]).find(d=>d.to===fromMap) || (tgt.exits||[]).find(d=>d.to===fromMap);
+    if(rev){
+      // 落在反向门"外侧一格"(远离该门的方向), 让玩家面朝出口
+      if(rev.x!=null && rev.y!=null){
+        if(rev.x<=1) nx=3; else if(rev.x>=(tgt.w||18)-1) nx=(tgt.w||18)-3;
+        if(rev.y<=1) ny=3; else if(rev.y>=(tgt.h||10)-1) ny=(tgt.h||10)-3;
+        p.dir = (rev.x<=1)?0 : (rev.x>=(tgt.w||18)-1)?2 : (rev.y<=1)?0 : 2;
+      }
+    }
+  }
+  p.map=toMap; p.x=nx; p.y=ny;
   Y.game.state='map'; Y.needsRender=true; Y.tick(3);
 };
 
